@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Музыкальный квиз</title>
+<style>
+:root{--bg:#101014;--panel:#1a1a21;--line:#2a2a34;--fg:#ececf1;--dim:#8b8b99;--acc:#ffcc33;--ok:#3ddc84;--bad:#ff5a5f;--f1:#ff7a59;--f2:#ffb347;--f3:#7ac7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,system-ui,sans-serif;display:grid;grid-template-columns:240px 1fr 390px;height:100vh;overflow:hidden}
+aside,section{overflow:auto;padding:14px}
+aside{background:var(--panel);border-right:1px solid var(--line)}
+#right{background:var(--panel);border-left:1px solid var(--line)}
+h1{font-size:18px;margin:0 0 10px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:16px 0 6px}
+.sec{display:block;width:100%;text-align:left;background:none;border:0;color:var(--fg);padding:6px 8px;border-radius:6px;cursor:pointer;font:inherit}
+.sec:hover{background:#24242d}.sec.on{background:var(--acc);color:#000}
+.sec small{color:var(--dim)}.sec.on small{color:#333}
+.sec.done{opacity:.45}
+details summary{cursor:pointer;color:var(--dim);margin-top:14px}
+main{display:flex;flex-direction:column;padding:22px 28px;overflow:auto}
+#cat{font-size:15px;color:var(--dim)}
+#title{font-size:34px;font-weight:700;margin:2px 0 14px}
+#songs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.song{width:46px;height:46px;border-radius:10px;border:1px solid var(--line);background:#20202a;color:var(--fg);font-size:17px;cursor:pointer}
+.song.on{outline:3px solid var(--acc)}.song.won{background:#1e4d33}.song.miss{background:#4d1e22}
+#stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center}
+#frags{display:flex;gap:14px}
+.frag{font-size:22px;font-weight:700;padding:22px 26px;border-radius:16px;border:0;cursor:pointer;color:#111;min-width:150px}
+.frag small{display:block;font-size:13px;font-weight:500}
+.frag[data-f="1"]{background:var(--f1)}.frag[data-f="2"]{background:var(--f2)}.frag[data-f="3"]{background:var(--f3)}
+.frag.played{opacity:.55}.frag:disabled{opacity:.2;cursor:default}
+#timer{font-size:96px;font-weight:800;font-variant-numeric:tabular-nums;min-height:110px}
+#timer.go{color:var(--acc)}
+#answer{font-size:30px;font-weight:700;min-height:44px}
+#winner{font-size:26px;color:var(--ok);min-height:36px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.btn{background:#2a2a35;border:1px solid var(--line);color:var(--fg);padding:9px 14px;border-radius:9px;cursor:pointer;font:inherit}
+.btn:hover{background:#34343f}.btn.warn{border-color:var(--bad)}
+.row{display:grid;grid-template-columns:18px 26px minmax(0,1fr) 30px auto;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}
+.row .nm{position:relative;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 6px;border-radius:5px}
+.row .bar{position:absolute;inset:0;background:#ffcc3333;border-radius:5px;z-index:0}
+.row .nm span{position:relative;z-index:1}
+.row .pt{font-size:18px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.row .rk{color:var(--dim);font-size:13px}
+.mini{background:#2a2a35;border:1px solid var(--line);color:var(--fg);border-radius:5px;padding:2px 5px;margin-left:2px;cursor:pointer;font:inherit;font-size:12px;line-height:1.3}
+.mini.ok{border-color:var(--ok)}.mini.x{color:var(--bad)}
+.mini:disabled{opacity:.3;cursor:default}
+#imgs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;max-width:900px}
+#imgs img{width:100%;border-radius:8px;cursor:pointer}
+#big{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}
+#big img{max-width:90vw;max-height:85vh;border-radius:12px}
+.hint{color:var(--dim);font-size:12px}
+#status{font-size:12px;color:var(--dim);margin-top:8px}
+@media (max-width:900px){body{grid-template-columns:1fr;height:auto;overflow:auto}}
+</style>
+</head>
+<body>
+<aside>
+  <h1 id="ptitle">Квиз</h1>
+  <div id="program"></div>
+  <details><summary>Все категории</summary><div id="all"></div></details>
+</aside>
+<main>
+  <div id="cat">Выбери категорию слева</div>
+  <div id="title"></div>
+  <div id="songs"></div>
+  <div id="stage">
+    <div id="frags">
+      <button class="frag" data-f="1">▶ 2 сек<small>3 очка · клавиша 1</small></button>
+      <button class="frag" data-f="2">▶ 7 сек<small>2 очка · клавиша 2</small></button>
+      <button class="frag" data-f="3">▶ 20 сек<small>1 очко · клавиша 3</small></button>
+    </div>
+    <div id="mixbox" style="display:none;width:100%;max-width:900px">
+      <div id="mixbar" style="position:relative;height:46px;background:#20202a;border:1px solid var(--line);border-radius:10px;cursor:pointer;overflow:hidden">
+        <div id="mixfill" style="position:absolute;inset:0 auto 0 0;width:0;background:#ffcc3355"></div>
+        <div id="mixticks"></div>
+        <div id="mixhead" style="position:absolute;top:0;bottom:0;width:3px;background:var(--acc);left:0"></div>
+      </div>
+      <div class="ctl" style="margin-top:10px;align-items:center">
+        <button class="btn" data-mj="-10">⏪ 10 с</button>
+        <button class="btn" id="mixplay" style="min-width:150px;font-size:18px">▶ Играть</button>
+        <button class="btn" data-mj="10">10 с ⏩</button>
+        <span id="mixtime" style="font-size:22px;font-variant-numeric:tabular-nums;min-width:130px">0:00 / 0:00</span>
+        <button class="btn" id="mixzero">⏮ С начала</button>
+      </div>
+      <p class="hint">Пробел: пауза/продолжить с того же места. Клик по полосе: перейти. Позиция запоминается.</p>
+    </div>
+    <div id="timer"></div>
+    <div id="winner"></div>
+    <div id="answer"></div>
+    <div id="imgs"></div>
+    <div class="ctl">
+      <button class="btn" id="reveal">Ответ (R)</button>
+      <button class="btn" id="next">Следующая (N)</button>
+      <button class="btn" id="stop">Стоп (пробел)</button>
+      <button class="btn" id="peek">Подсмотреть (H)</button>
+      <button class="btn" id="sfx">🔊 Эффекты</button>
+    </div>
+  </div>
+</main>
+<section id="right">
+  <h2>Таблица</h2>
+  <div id="table"></div>
+  <div class="ctl" style="justify-content:flex-start;margin-top:10px">
+    <button class="btn" id="sendScore">Счёт в чат</button>
+    <button class="btn" id="members">↻ Участники</button>
+  </div>
+  <details id="exBox" style="margin-top:8px"><summary>Не играют</summary><div id="exList"></div></details>
+  <p class="hint">✓ засчитать текущую песню · ± очки · ✕ не игрок (запоминается)</p>
+  <h2>Чат</h2>
+  <div id="chat" style="max-height:220px;overflow:auto;font-size:13px;line-height:1.5;background:#111;border:1px solid var(--line);border-radius:8px;padding:6px 8px"></div>
+  <h2>Сообщение в чат</h2>
+  <textarea id="msg" rows="3" style="width:100%;background:#111;color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:7px"></textarea>
+  <button class="btn" id="sendMsg" style="margin-top:6px">Отправить</button>
+  <div id="status"></div>
+  <p class="hint">Пауза на ответ после фрагмента — 15 с. Очки считаются по моменту отправки сообщения в чат.</p>
+  <button class="btn warn" id="reset" style="margin-top:20px">Новая игра (обнулить счёт)</button>
+</section>
+<div id="big"><img></div>
+<audio id="au" preload="auto"></audio>
+<script>
+const $=s=>document.querySelector(s), api=(p,b)=>fetch('/api/'+p,{method:'POST',body:JSON.stringify(b||{})}).then(r=>r.json());
+let CAT=[],BY={},sec=null,idx=0,state=null,timerH=null,peek=(localStorage.getItem('peek')??'1')==='1',playedFrags=new Set();
+const WAIT=15;
+
+async function init(){
+  const d=await (await fetch('/api/catalog')).json(); CAT=d.sections; CAT.forEach(s=>BY[s.id]=s);
+  const p=d.program||{}; $('#ptitle').textContent=p.title||'Квиз';
+  $('#program').innerHTML=(p.tours||[]).map(t=>`<h2>${t.name}</h2>`+t.sections.filter(id=>BY[id]).map(btn).join('')).join('');
+  const groups={}; CAT.forEach(s=>(groups[s.source+' · '+s.path.split('/').slice(0,-1).join(' / ')]??=[]).push(s));
+  $('#all').innerHTML=Object.entries(groups).map(([g,ss])=>`<h2>${g}</h2>`+ss.map(s=>btn(s.id)).join('')).join('');
+  document.querySelectorAll('.sec').forEach(b=>b.onclick=()=>openSec(b.dataset.id));
+  poll(); setInterval(poll,800);
+}
+function btn(id){const s=BY[id];return `<button class="sec" data-id="${id}">${s.name}${s.reserve?' (запас)':''} <small>${s.songs.length||s.images.length+' фото'}</small></button>`}
+
+function openSec(id){
+  sec=BY[id]; idx=0; stopAudio();
+  document.querySelectorAll('.sec').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+  $('#cat').textContent=sec.source+' · '+sec.path; $('#title').textContent=sec.name;
+  $('#imgs').innerHTML=sec.images.map(u=>`<img src="${u}" data-u="${u}">`).join('');
+  document.querySelectorAll('#imgs img').forEach(i=>i.onclick=()=>showImg(i.dataset.u));
+  if(sec.extra_audio.length){ $('#songs').innerHTML=`<button class="btn" id="album">📸 Картинки в чат</button> <button class="btn" id="mix">▶ Бонус-микс</button> <button class="btn" id="secAnn">Объявить в чат</button>`;
+    $('#album').onclick=()=>{ $('#album').textContent='📸 отправляю…'; api('album',{urls:sec.images,caption:'🎁 Бонус-раунд: в миксе звучат песни этих артистов. Пишите номер и что за песня/исполнитель, например «4 Prince»'}).then(r=>$('#album').textContent=r.ok?'📸 Отправлено':'📸 Ошибка, ещё раз') };
+    $('#mix').onclick=mixToggle; $('#secAnn').onclick=announceSec; $('#frags').style.display='none';
+    $('#mixbox').style.display='block'; mixSrc=sec.extra_audio[0]; mixKey='mixpos:'+mixSrc;
+    if(!au.src.endsWith(mixSrc)){ au.src=mixSrc; au.onended=null; au.addEventListener('loadedmetadata',()=>{ try{const p=+localStorage.getItem(mixKey); if(p>0&&p<au.duration-1) au.currentTime=p}catch(e){}; mixDraw()},{once:true}); }
+    mixDraw(); render(); return;}
+  if(sec.songs.some(s=>s.full)){ $('#frags').style.display='none'; renderSongs(); longLoad(); render(); return; }
+  $('#mixbox').style.display='none'; mixSrc=null;
+  $('#frags').style.display='flex';
+  renderSongs(); render();
+}
+// long player: whole tracks, pause/resume from the same spot; first play opens the question
+function longLoad(){ const s=song(); if(!s||!s.full) return;
+  $('#mixbox').style.display='block'; $('#mixticks').innerHTML=''; $('#mixticks').dataset.d='';
+  mixSrc=s.full; mixKey='mixpos:'+mixSrc;
+  if(!au.src.endsWith(mixSrc)){ au.pause(); au.src=mixSrc; au.onended=null;
+    au.addEventListener('loadedmetadata',()=>{ try{const p=+localStorage.getItem(mixKey); if(p>0&&p<au.duration-1) au.currentTime=p}catch(e){}; mixDraw()},{once:true}); }
+  mixDraw(); }
+function announceSec(){api('announce',{text:`📂 Категория: ${sec.name}`+(sec.images.length?'\nКартинки выше: пишите номер и песню или исполнителя':''),section:sec.id})}
+function showImg(u){const b=$('#big');b.querySelector('img').src=u;b.style.display='flex';
+  b.onclick=()=>b.style.display='none'; api('photo',{url:u,caption:`${sec.name} #${sec.images.indexOf(u)+1}`})}
+
+function renderSongs(){
+  const played=new Map((state?.played||[]).map(p=>[p.song,p]));
+  $('#songs').innerHTML=sec.songs.map((s,i)=>{const p=played.get(s.id);return `<button class="song ${i===idx?'on':''} ${p?(p.winner?'won':'miss'):''}" data-i="${i}">${i+1}</button>`}).join('');
+  document.querySelectorAll('.song').forEach(b=>b.onclick=()=>{idx=+b.dataset.i;playedFrags=new Set();stopAudio();renderSongs();if(song()?.full)longLoad();render()});
+}
+function song(){return sec&&sec.songs[idx]}
+function cur(){const s=song();return s&&state?.current?.song_id===s.id?state.current:null}
+
+function play(f){
+  const s=song(); if(!s||!s.frags[f-1]) return;
+  clearInterval(timerH); au.src=s.frags[f-1]; au.play(); playedFrags.add(f);
+  $('#timer').classList.add('go'); $('#timer').textContent='♪';
+  if(state?.tour!==sec.id) beep();
+  api('play',{song_id:s.id,frag:f}).then(poll);
+  au.onended=()=>countdown(WAIT);
+  render();
+}
+function countdown(n){clearInterval(timerH);$('#timer').classList.remove('go');$('#timer').textContent=n;
+  timerH=setInterval(()=>{n--; $('#timer').textContent=n>0?n:'⏱'; if(n<=0)clearInterval(timerH)},1000)}
+function stopAudio(){au.pause();clearInterval(timerH);$('#timer').textContent=''}
+function reveal(){const s=song(); if(s) api('reveal',{song_id:s.id}).then(poll)}
+function next(){ if(!sec)return; if(idx<sec.songs.length-1){idx++;playedFrags=new Set();stopAudio();renderSongs();if(song()?.full)longLoad();render()} }
+
+function render(){
+  const s=song(), c=cur();
+  document.querySelectorAll('.frag').forEach(b=>{const f=+b.dataset.f;b.disabled=!s||!s.frags[f-1];b.classList.toggle('played',playedFrags.has(f))});
+  const closed=c&&!c.open;
+  $('#answer').textContent=(closed||peek)&&s?(closed?'':'🤫 ')+s.answer:'';
+  $('#answer').style.color=peek&&!closed?'var(--dim)':'';
+  $('#winner').textContent=c?.winner?`🏆 ${c.winner.name} +${c.winner.points} (за ${c.winner.secs} с)`:(closed?'Никто не угадал':'');
+  if(c?.winner && !au.paused && playedFrags.size){ /* keep playing the reveal */ }
+}
+let tableKey='';
+function renderTable(){
+  const P=state.players||[], live=P.filter(p=>!p.excluded), ex=P.filter(p=>p.excluded);
+  const open=!!state.current?.open, k=JSON.stringify([P,open]); if(k===tableKey) return; tableKey=k;
+  const max=Math.max(1,...live.map(p=>p.score)), medal=['🥇','🥈','🥉'], esc=x=>String(x).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+  $('#table').innerHTML=live.map((p,i)=>`<div class="row">
+    <div class="rk">${p.score>0&&i<3?medal[i]:i+1}</div>
+    <div>${p.avatar?`<img src="${esc(p.avatar)}" style="width:26px;height:26px;border-radius:50%;object-fit:cover;display:block">`:`<div style="width:26px;height:26px;border-radius:50%;background:#34343f;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${esc(p.name[0]||'?')}</div>`}</div>
+    <div class="nm" title="${esc(p.name)}${p.username?' · @'+esc(p.username):''}"><div class="bar" style="width:${Math.round(100*p.score/max)}%"></div>${p.link?`<a href="${esc(p.link)}" target="_blank" style="position:relative;z-index:1;color:inherit;text-decoration:none;border-bottom:1px dotted var(--dim)">${esc(p.name)}</a>`:`<span>${esc(p.name)}</span>`}</div>
+    <div class="pt">${p.score}</div>
+    <div><button class="mini ok" data-act="win" data-n="${esc(p.name)}" ${open?'':'disabled'} title="Засчитать текущую песню">✓</button><button class="mini" data-act="+1" data-n="${esc(p.name)}">+1</button><button class="mini" data-act="-1" data-n="${esc(p.name)}">−1</button><button class="mini x" data-act="ex" data-n="${esc(p.name)}" title="Не игрок">✕</button></div>
+  </div>`).join('')||'<p class="hint">Пока никого. Нажми ↻ Участники.</p>';
+  $('#exBox').style.display=ex.length?'':'none';
+  $('#exList').innerHTML=ex.map(p=>`<div class="row" style="grid-template-columns:1fr auto"><div>${esc(p.name)} ${p.score?`(${p.score})`:''}</div><button class="mini" data-act="back" data-n="${esc(p.name)}">вернуть</button></div>`).join('');
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const n=b.dataset.n,a=b.dataset.act;
+    (a==='win'?api('win',{name:n}):a==='ex'?api('exclude',{name:n,excluded:true}):a==='back'?api('exclude',{name:n,excluded:false}):api('adjust',{name:n,delta:+a})).then(poll)});
+}
+let lastWinner=null;
+async function poll(){
+  try{ state=await (await fetch('/api/state')).json(); }catch(e){ $('#status').textContent='сервер не отвечает'; return }
+  renderTable();
+  $('#status').textContent=state.chat?.chat_id?'чат подключён':'⚠ чат не подключён (chat_id)';
+  const w=state.current?.winner; const key=w&&state.current.song_id;
+  if(key&&key!==lastWinner){ lastWinner=key; clearInterval(timerH); $('#timer').textContent='🎉';
+    const s=song(); const full=s&&s.id===state.current.song_id&&!s.full&&s.frags[2];
+    au.pause(); if(sfxOn){ cheer.currentTime=0; cheer.play().catch(()=>{}); }
+    setTimeout(()=>{ if(full){au.src=s.frags[2];au.play();au.onended=null} }, sfxOn?2200:0); }
+  if(sec&&!sec.extra_audio.length) renderSongs();
+  loadChat();
+  render();
+}
+document.querySelectorAll('.frag').forEach(b=>b.onclick=()=>play(+b.dataset.f));
+$('#reveal').onclick=reveal; $('#next').onclick=next; $('#stop').onclick=stopAudio;
+$('#peek').onclick=togglePeek;
+$('#members').onclick=()=>{$('#members').textContent='↻ …';api('members').then(r=>{$('#members').textContent=r.ok?`↻ ${r.total} в группе`:'↻ ошибка';poll()})};
+$('#sendScore').onclick=()=>api('announce',{scores:true});
+$('#sendMsg').onclick=()=>{const t=$('#msg').value.trim(); if(t) api('announce',{text:t}).then(()=>$('#msg').value='')};
+$('#reset').onclick=()=>{ if(confirmReset()) api('reset').then(poll)};
+let resetArmed=0; function confirmReset(){ if(Date.now()-resetArmed<3000) return true; resetArmed=Date.now(); $('#reset').textContent='Нажми ещё раз'; setTimeout(()=>$('#reset').textContent='Новая игра (обнулить счёт)',3000); return false }
+document.addEventListener('keydown',e=>{ if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;
+  if('123'.includes(e.key))play(+e.key); else if(e.key===' '){e.preventDefault(); mixSrc?mixToggle():stopAudio()}
+  else if(e.key==='r'||e.key==='к')reveal(); else if(e.key==='n'||e.key==='т')next();
+  else if(e.key==='h'||e.key==='р')togglePeek(); else if(e.key==='Escape')$('#big').style.display='none'});
+function togglePeek(){peek=!peek;try{localStorage.setItem('peek',peek?'1':'0')}catch(e){};$('#peek').textContent=peek?'Скрыть ответ (H)':'Показать ответ (H)';render()}
+const cheer=new Audio('/media/sfx/cheer.mp3'); cheer.preload='auto';
+let sfxOn=(localStorage.getItem('sfx')??'1')==='1', actx=null;
+function beep(){ if(!sfxOn) return; try{ actx??=new AudioContext(); const t0=actx.currentTime;
+  [880,1320].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=f; o.type='sine';
+    g.gain.setValueAtTime(0,t0+i*.14); g.gain.linearRampToValueAtTime(.25,t0+i*.14+.01); g.gain.exponentialRampToValueAtTime(.001,t0+i*.14+.18);
+    o.connect(g).connect(actx.destination); o.start(t0+i*.14); o.stop(t0+i*.14+.2)}) }catch(e){} }
+function toggleSfx(){ sfxOn=!sfxOn; try{localStorage.setItem('sfx',sfxOn?'1':'0')}catch(e){}; $('#sfx').textContent=sfxOn?'🔊 Эффекты':'🔇 Эффекты' }
+let mixSrc=null, mixKey='';
+const MIX_TICKS=[17,35,45,58,68,82,104,126];
+const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function mixToggle(){ if(!mixSrc) return;
+  if(au.paused){ const s=song(); if(s?.full && state?.current?.song_id!==s.id){ if(state?.tour!==sec.id) beep(); api('play',{song_id:s.id,frag:0}).then(poll) } au.play() } else {au.pause()} mixDraw() }
+function mixDraw(){ if(!mixSrc) return; const d=au.duration||0, c=au.currentTime||0, pc=d?100*c/d:0;
+  $('#mixfill').style.width=pc+'%'; $('#mixhead').style.left=pc+'%';
+  $('#mixtime').textContent=fmt(c)+' / '+fmt(d);
+  $('#mixplay').textContent=au.paused?(c>0.5?'▶ Продолжить':'▶ Играть'):'⏸ Пауза';
+  if($('#mix')) $('#mix').textContent=au.paused?'▶ Бонус-микс':'⏸ Бонус-микс';
+  if(d&&!$('#mixticks').dataset.d){ $('#mixticks').dataset.d=1;
+    $('#mixticks').innerHTML=MIX_TICKS.map(x=>`<div style="position:absolute;top:0;bottom:0;left:${100*x/d}%;width:1px;background:#ffffff44"></div>`).join(''); }
+  try{ if(c>0) localStorage.setItem(mixKey,String(c)) }catch(e){} }
+let chatKey='';
+async function loadChat(){ try{
+  const rows=await (await fetch('/api/chat')).json(); const k=rows.length+':'+(rows.at(-1)?.at||'');
+  if(k===chatKey) return; chatKey=k;
+  const esc=x=>String(x??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const box=$('#chat');
+  box.innerHTML=rows.map(r=>{const t=(r.ts||'').slice(11,19);
+    if(r.kind==='reaction') return `<div style="color:var(--dim)">${t} <b>${esc(r.who)}</b> ${esc(r.new_reaction||'снял реакцию')} → #${r.message_id}</div>`;
+    return `<div>${t} <b>${esc(r.who)}</b>${r.reply_to_user?` <span style="color:var(--dim)">↩ ${esc(r.reply_to_user)}</span>`:''}: ${esc(r.text)}</div>`}).join('');
+  box.scrollTop=box.scrollHeight; }catch(e){} }
+const au=$('#au');
+au.addEventListener('timeupdate',mixDraw); au.addEventListener('play',mixDraw); au.addEventListener('pause',mixDraw);
+$('#mixplay').onclick=mixToggle; $('#mixzero').onclick=()=>{au.currentTime=0;mixDraw()};
+document.querySelectorAll('[data-mj]').forEach(b=>b.onclick=()=>{au.currentTime=Math.max(0,au.currentTime+(+b.dataset.mj));mixDraw()});
+$('#mixbar').onclick=e=>{const r=e.currentTarget.getBoundingClientRect(); if(au.duration){au.currentTime=au.duration*(e.clientX-r.left)/r.width; mixDraw()}}; $('#sfx').onclick=toggleSfx; $('#sfx').textContent=sfxOn?'🔊 Эффекты':'🔇 Эффекты'; $('#peek').textContent=peek?'Скрыть ответ (H)':'Показать ответ (H)'; init();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# media: copyrighted audio stays out of git
+Овощевоз/
+Наше/
+sfx/
+# runtime state: scores, chat log, names, avatars of real people
+state/
+.DS_Store
+__pycache__/
+# local, personal: ids, hosts, task notes
+CLAUDE.local.md
+TASKS.md
+.claude/settings.local.json

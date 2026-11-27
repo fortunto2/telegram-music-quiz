@@ -1,0 +1,104 @@
+--- server.ts.orig	2026-11-27 18:16:57.939003320 +0300
++++ server.ts	2026-11-27 18:53:52.309399829 +0300
+@@ -19,7 +19,7 @@
+ import { Bot, GrammyError, InlineKeyboard, InputFile, type Context } from 'grammy'
+ import type { ReactionTypeEmoji } from 'grammy/types'
+ import { randomBytes } from 'crypto'
+-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync, chmodSync } from 'fs'
++import { appendFileSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync, renameSync, realpathSync, chmodSync } from 'fs'
+ import { homedir } from 'os'
+ import { execFileSync } from 'child_process'
+ import { join, extname, sep } from 'path'
+@@ -791,6 +791,31 @@
+   }
+ })
+ 
++// QUIZ-PATCH: reactions (needs bot admin in the group + allowed_updates below)
++bot.on('message_reaction', async ctx => {
++  const r = ctx.messageReaction
++  if (!r || !r.user) return
++  const access = loadAccess()
++  const chat_id = String(r.chat.id)
++  if (!(chat_id in access.groups) && !access.allowFrom.includes(String(r.user.id))) return
++  const emo = (xs: any[]) => xs.map(x => x.emoji ?? x.type).join('')
++  chatLog({ kind: 'reaction', chat_id, message_id: r.message_id, user: r.user.username ?? String(r.user.id), user_id: String(r.user.id),
++    name: [r.user.first_name, r.user.last_name].filter(Boolean).join(' '), new_reaction: emo(r.new_reaction), old_reaction: emo(r.old_reaction),
++    ts: new Date(r.date * 1000).toISOString() })
++  mcp.notification({
++    method: 'notifications/claude/channel',
++    params: {
++      content: `[реакция] ${emo(r.old_reaction)} → ${emo(r.new_reaction) || '(снята)'} на сообщение ${r.message_id}`,
++      meta: {
++        chat_id, kind: 'reaction', message_id: String(r.message_id),
++        user: r.user.username ?? String(r.user.id), user_id: String(r.user.id),
++        ts: new Date(r.date * 1000).toISOString(),
++        new_reaction: emo(r.new_reaction), old_reaction: emo(r.old_reaction),
++      },
++    },
++  }).catch(() => {})
++})
++
+ bot.on('message:text', async ctx => {
+   await handleInbound(ctx, ctx.message.text, undefined)
+ })
+@@ -904,6 +929,12 @@
+   return s?.replace(/[<>\[\]\r\n;]/g, '_')
+ }
+ 
++
++// QUIZ-PATCH: every delivered message/reaction → chat.jsonl (who said what, when)
++function chatLog(rec: Record<string, unknown>): void {
++  try { appendFileSync(join(STATE_DIR, 'chat.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...rec }) + '\n') } catch {}
++}
++
+ async function handleInbound(
+   ctx: Context,
+   text: string,
+@@ -931,7 +962,8 @@
+   // pending permission request, emit the structured event instead of
+   // relaying as chat. The sender is already gate()-approved at this point
+   // (non-allowlisted senders were dropped above), so we trust the reply.
+-  const permMatch = PERMISSION_REPLY_RE.exec(text)
++  // QUIZ-PATCH: only allowlisted DM users (the hosts) may answer permission prompts — never group guests
++  const permMatch = access.allowFrom.includes(String(from.id)) ? PERMISSION_REPLY_RE.exec(text) : null
+   if (permMatch) {
+     void mcp.notification({
+       method: 'notifications/claude/channel/permission',
+@@ -949,6 +981,14 @@
+     return
+   }
+ 
++  chatLog({
++    kind: 'message', chat_id, message_id: msgId, user: from.username ?? String(from.id), user_id: String(from.id),
++    name: [from.first_name, from.last_name].filter(Boolean).join(' '), text,
++    ts: new Date((ctx.message?.date ?? 0) * 1000).toISOString(),
++    reply_to_message_id: ctx.message?.reply_to_message?.message_id,
++    reply_to_user: ctx.message?.reply_to_message?.from?.username,
++  })
++
+   // Typing indicator — signals "processing" until we reply (or ~5s elapses).
+   void bot.api.sendChatAction(chat_id, 'typing').catch(() => {})
+ 
+@@ -977,6 +1017,14 @@
+         user: from.username ?? String(from.id),
+         user_id: String(from.id),
+         ts: new Date((ctx.message?.date ?? 0) * 1000).toISOString(),
++        // QUIZ-PATCH: who/what this message replies to (hosts mark winners by reply)
++        ...(ctx.message?.reply_to_message ? {
++          reply_to_message_id: String(ctx.message.reply_to_message.message_id),
++          reply_to_user: ctx.message.reply_to_message.from?.username ?? String(ctx.message.reply_to_message.from?.id ?? ''),
++          reply_to_user_id: String(ctx.message.reply_to_message.from?.id ?? ''),
++          reply_to_ts: new Date((ctx.message.reply_to_message.date ?? 0) * 1000).toISOString(),
++          reply_to_text: safeName((ctx.message.reply_to_message.text ?? ctx.message.reply_to_message.caption ?? '').slice(0, 200)),
++        } : {}),
+         ...(imagePath ? { image_path: imagePath } : {}),
+         ...(attachment ? {
+           attachment_kind: attachment.kind,
+@@ -1007,6 +1055,7 @@
+   for (let attempt = 1; ; attempt++) {
+     try {
+       await bot.start({
++        allowed_updates: ['message', 'edited_message', 'callback_query', 'message_reaction'],
+         onStart: info => {
+           attempt = 0
+           botUsername = info.username

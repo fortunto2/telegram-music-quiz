@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s http://127.0.0.1:8777/*)",
+      "Bash(curl -s -X POST http://127.0.0.1:8777/*)",
+      "Bash(tail -n 0 -F state/log.jsonl)",
+      "Bash(tail -n 80 ~/.claude/channels/telegram/chat.jsonl)",
+      "Read(./**)",
+      "Monitor",
+      "mcp__plugin_telegram_telegram__reply",
+      "mcp__plugin_telegram_telegram__react",
+      "mcp__plugin_telegram_telegram__edit_message"
+    ]
+  }
+}
